@@ -66,6 +66,26 @@ with st.sidebar:
 # --- FUNÇÃO PARA GERAR CÓDIGO ÚNICO ---
 def gerar_codigo():
     return 'V-' + ''.join(random.choices(string.ascii_uppercase + string.digits, k=4))
+
+# --- CÓDIGO DE INDICAÇÃO (substitui o CPF no link) ---
+def gerar_codigo_indicacao(codigos_existentes):
+    letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    while True:
+        codigo = 'AMIGO-' + ''.join(random.choices(letras, k=6))
+        if codigo not in codigos_existentes:
+            return codigo
+
+def obter_codigo_indicacao(cpf):
+    sh_c = client.open(NOME_PLANILHA).worksheet("CLIENTES")
+    cel = sh_c.find(cpf, in_column=1)
+    if cel is None:
+        return None
+    atual = sh_c.cell(cel.row, 13).value
+    if atual:
+        return atual
+    novo = gerar_codigo_indicacao(sh_c.col_values(13))
+    sh_c.update_cell(cel.row, 13, novo)
+    return novo    
 # --- FUNÇÃO ROBUSTA PARA LER PLANILHA (EVITA ERRO DE COLUNA VAZIA) ---
 
 def ler_aba_segura(aba):
@@ -355,7 +375,11 @@ if aba == "Meu Painel":
             link_ref = f"{url_app}/?ref={u['ID_Cliente']}"
             
             st.info("Ganhe **50 Goles** por cada amigo que se cadastrar pelo seu link e efetuar a primeira compra!")
-            st.code(link_ref, language="text")
+            cpf_u = str(u['ID_Cliente']).strip()
+            if st.session_state.get("codigo_ref_cpf") != cpf_u:
+                st.session_state.codigo_indicacao = obter_codigo_indicacao(cpf_u)
+                st.session_state.codigo_ref_cpf = cpf_u
+            link_ref = f"{url_app}/?ref={st.session_state.codigo_indicacao}"
             
             # Botão de WhatsApp
             msg_wa = urllib.parse.quote(f"Bora tomar uma Culundria? Se cadastra pelo meu link e a gente ganha bônus: {link_ref}")
@@ -565,40 +589,49 @@ elif aba == "Fazer Parte da Confraria":
                         st.error("🚫 Este CPF já é de um Confrade!")
                     else:
                         data_hoje = pd.Timestamp.now().strftime("%d/%m/%Y")
-                        
-                       # 3. CRIA O NOVO CLIENTE (Mantendo o padrão A-K, mas respeitando as matrizes)
+                        novo_codigo = gerar_codigo_indicacao(sh_c.col_values(13))
+
                         nova_linha = [
-                            cpf_limpo,              # Coluna A (Gatilho da Matriz)
-                            nome.strip().upper(),   # Coluna B
-                            whats.strip(),          # Coluna C
-                            email.strip().lower(),  # Coluna D
-                            "Explorador",           # Coluna E
-                            None,                   # Coluna F (PONTOS) -> Enviar vazio para NÃO dar erro na F2
-                            None,                   # Coluna G (PROGRESSO) -> Enviar vazio
-                            data_hoje,              # Coluna H
-                            str(senha_cad).strip(), # Coluna I
-                            None,                   # Coluna J (RESGATES) -> Enviar vazio
-                            None                    # Coluna K (SALDO) -> Enviar vazio
+                            cpf_limpo,              # A
+                            nome.strip().upper(),   # B
+                            whats.strip(),          # C
+                            email.strip().lower(),  # D
+                            "Explorador",           # E
+                            None,                   # F (fórmula)
+                            None,                   # G (fórmula)
+                            data_hoje,              # H
+                            str(senha_cad).strip(), # I
+                            None,                   # J (fórmula)
+                            None,                   # K (fórmula)
+                            None,                   # L (Data_Ultima_Compra, não mexer)
+                            novo_codigo             # M (código de indicação)
                         ]
                         sh_c.append_row(nova_linha)
 
-                        # 4. REGISTRO NA ABA INDICAÇÕES (Se houver padrinho)
+                        # Descobre o CPF do padrinho a partir do código do link
+                        cpf_padrinho = None
                         if padrinho_id:
+                            codigo_ref = str(padrinho_id).upper().strip()
+                            for linha in sh_c.get_all_values()[1:]:
+                                if len(linha) > 12 and linha[12].strip().upper() == codigo_ref:
+                                    cpf_padrinho = linha[0]
+                                    break
+
+                        # Registra a indicação (só se o código existir)
+                        if cpf_padrinho:
                             try:
                                 sh_ind = sh.worksheet("INDICAÇÕES")
-                                # Colunas: Nome_Amigo, Telefone_Amigo, Data_Indicação, Venda_Concluída, Pontos_Gerados, ID_Padrinho
                                 nova_indicao = [
-                                    cpf_limpo, #adiciona o cpf na coluna 1 da planilha Indicações
+                                    cpf_limpo,
                                     nome.strip().upper(),
                                     whats.strip(),
                                     data_hoje,
-                                    "NÃO", 
+                                    "NÃO",
                                     50,
-                                    str(padrinho_id),
+                                    str(cpf_padrinho),
                                 ]
                                 sh_ind.append_row(nova_indicao)
-                            except Exception as e_ind:
-                                # Erro na indicação não deve travar o cadastro principal
+                            except Exception:
                                 st.warning("Cadastro realizado, mas bônus não registrado.")
 
                         st.success(f"✅ Bem-vindo, {nome.split()[0]}! Sua conta foi criada.")
