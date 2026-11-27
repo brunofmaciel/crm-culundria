@@ -1,5 +1,6 @@
 import streamlit as st
 import os
+import hmac 
 import gspread
 import random
 import string
@@ -614,7 +615,7 @@ elif aba == "Área do Mestre":
     st.title("🧙‍♂️ Grimório da Culundria")
     
     # 1. Defina sua senha aqui
-    SENHA_MESTRE = "12345" 
+    SENHA_MESTRE = "admin_password" 
 
     if "mestre_autenticado" not in st.session_state:
         st.session_state.mestre_autenticado = False
@@ -627,7 +628,7 @@ elif aba == "Área do Mestre":
             btn = st.form_submit_button("Abrir Relatórios")
             
             if btn:
-                if senha_digitada == SENHA_MESTRE:
+                if hmac.compare_digest(senha_digitada.encode(), SENHA_MESTRE.encode()):
                     st.session_state.mestre_autenticado = True
                     st.session_state.nome_mestre = "Bruno"
                     st.success("Acesso concedido!")
