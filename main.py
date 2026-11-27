@@ -615,7 +615,7 @@ elif aba == "Área do Mestre":
     st.title("🧙‍♂️ Grimório da Culundria")
     
     # 1. Defina sua senha aqui
-    SENHA_MESTRE = "admin_password" 
+    SENHA_MESTRE = st.secrets["admin_password"] 
 
     if "mestre_autenticado" not in st.session_state:
         st.session_state.mestre_autenticado = False
